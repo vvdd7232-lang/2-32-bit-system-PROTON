@@ -1,25 +1,31 @@
-/* Live display of real PROTON VGA RAM (0xB8000) from the x86 emulator. */
+/* Live display of real PROTON VGA (text 0xB8000 or Mode 13h 0xA0000). */
 (() => {
   const COLS = 80, ROWS = 25, CW = 9, CH = 16;
   const canvas = document.getElementById("vga");
   const hint = document.getElementById("hint");
   const ctx = canvas.getContext("2d");
-  canvas.width = COLS * CW;
-  canvas.height = ROWS * CH;
 
-  const PAL = [
+  const TEXT_PAL = [
     "#000000", "#0000aa", "#00aa00", "#00aaaa",
     "#aa0000", "#aa00aa", "#aa5500", "#aaaaaa",
     "#555555", "#5555ff", "#55ff55", "#55ffff",
     "#ff5555", "#ff55ff", "#ffff55", "#ffffff",
   ];
 
-  function draw(cells, attrHex) {
+  function setSize(w, h) {
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function drawText(cells, attrHex) {
+    setSize(COLS * CW, ROWS * CH);
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = "14px 'IBM Plex Mono', ui-monospace, monospace";
     ctx.textBaseline = "top";
-    let attrs = [];
+    const attrs = [];
     if (attrHex && attrHex.length >= COLS * ROWS * 2) {
       for (let i = 0; i < COLS * ROWS; i++) {
         attrs.push(parseInt(attrHex.substr(i * 2, 2), 16));
@@ -30,26 +36,49 @@
         const i = y * COLS + x;
         const a = attrs[i] || 0x07;
         const fg = a & 0x0f, bg = (a >> 4) & 0x0f;
-        ctx.fillStyle = PAL[bg];
+        ctx.fillStyle = TEXT_PAL[bg];
         ctx.fillRect(x * CW, y * CH, CW, CH);
         const ch = (cells && cells[i]) || " ";
         if (ch !== " ") {
-          ctx.fillStyle = PAL[fg];
+          ctx.fillStyle = TEXT_PAL[fg];
           ctx.fillText(ch, x * CW, y * CH + 1);
         }
       }
     }
   }
 
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function drawGfx(j) {
+    const w = j.w || 320, h = j.h || 200;
+    setSize(w, h);
+    const pix = b64ToBytes(j.pixels);
+    const pal = b64ToBytes(j.pal);
+    const img = ctx.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) {
+      const c = pix[i] || 0;
+      img.data[i * 4 + 0] = pal[c * 3 + 0] || 0;
+      img.data[i * 4 + 1] = pal[c * 3 + 1] || 0;
+      img.data[i * 4 + 2] = pal[c * 3 + 2] || 0;
+      img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
   async function tick() {
     try {
       const r = await fetch("/api/vga", { cache: "no-store" });
       const j = await r.json();
-      if (j.ready) {
-        draw(j.cells, j.attr);
-        const eip = j.eip != null ? "0x" + Number(j.eip).toString(16) : "";
-        hint.textContent = (j.status || "") + "  " + eip;
-      }
+      if (!j.ready) return;
+      if (j.mode === 13) drawGfx(j);
+      else drawText(j.cells, j.attr);
+      const eip = j.eip != null ? "0x" + Number(j.eip).toString(16) : "";
+      hint.textContent = (j.status || "") + "  " + eip;
     } catch (e) {
       hint.textContent = "нет связи с эмулятором";
     }
@@ -63,6 +92,24 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: e.code, key: e.key, shift: e.shiftKey }),
+    });
+  }
+
+  function canvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) * (canvas.width / r.width));
+    const y = Math.floor((e.clientY - r.top) * (canvas.height / r.height));
+    return { x, y };
+  }
+
+  async function sendMouse(e, extraBtn) {
+    if (canvas.width !== 320) return;
+    const p = canvasPos(e);
+    const buttons = extraBtn != null ? extraBtn : (e.buttons & 1);
+    await fetch("/api/mouse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: p.x, y: p.y, buttons }),
     });
   }
 
@@ -81,9 +128,25 @@
       canvas.focus();
     };
   }
+  const guiBtn = document.getElementById("btn-gui");
+  if (guiBtn) {
+    guiBtn.onclick = async () => {
+      await fetch("/api/type", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "gui\n" }),
+      });
+      canvas.focus();
+    };
+  }
   document.getElementById("btn-focus").onclick = () => canvas.focus();
   canvas.addEventListener("keydown", sendKey);
-  canvas.addEventListener("click", () => canvas.focus());
+  canvas.addEventListener("mousedown", (e) => {
+    canvas.focus();
+    sendMouse(e, 1);
+  });
+  canvas.addEventListener("mouseup", (e) => sendMouse(e, 0));
+  canvas.addEventListener("mousemove", (e) => sendMouse(e));
   window.addEventListener("keydown", (e) => {
     if (document.activeElement !== canvas) {
       canvas.focus();

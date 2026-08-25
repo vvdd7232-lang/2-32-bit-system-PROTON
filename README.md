@@ -23,7 +23,8 @@ PROTON — самостоятельное ядро **i386**, которое гр
 | --- | --- |
 | **GRUB** (`grub/`) | El Torito, A20, E820, переход в protected mode, меню, CLI, загрузка Multiboot |
 | **Ядро** (`src/`) | GDT, IDT, PIC 8259, PIT 100 Гц, PS/2 клавиатура, куча, ramfs, VGA 80×25 |
-| **Шелл** | `help`, `cpu`, `mem`, `ls`/`cat`, `snake`, `calc`, `dmesg`, `reboot`… |
+| **Шелл** | `help`, `gui`, `cpu`, `mem`, `ls`/`cat`, `snake`, `calc`, `dmesg`, `reboot`… |
+| **GUI** | VGA Mode 13h 320×200, рабочий стол PROTON (`gui` / `startx`) |
 | **ISO** | ISO 9660 + El Torito, файлы `/boot/proton.bin` и `/boot/grub/grub.cfg` |
 
 Цепочка загрузки:

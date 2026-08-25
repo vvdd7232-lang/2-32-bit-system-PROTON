@@ -7,6 +7,7 @@ and streams physical memory at 0xB8000.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import struct
@@ -20,6 +21,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "build")
 WEB = os.path.join(ROOT, "web")
 VGA = 0xB8000
+GFX = 0xA0000
+VMODE = 0x7E00
+VPAL = 0x7E10
+VMOUSE = 0x7F00
 MEM_SIZE = 32 * 1024 * 1024
 BOOT_PAD = 0x4000
 
@@ -114,6 +119,7 @@ class Machine:
         self.status = "off"
         self.eip = 0
         self.ins = 0
+        self.mouse_seq = 0
 
     def load_image(self) -> bytes:
         grub = open(os.path.join(BUILD, "grub.bin"), "rb").read()
@@ -252,9 +258,44 @@ class Machine:
                 self.keys.append(0x2A)
             self.keys.extend(scs)
 
+    def type_text(self, text: str) -> None:
+        for ch in text:
+            if ch == "\n":
+                scs = [0x1C]
+            else:
+                scs = FALLBACK_CHAR.get(ch.lower())
+            if scs:
+                with self.lock:
+                    self.keys.extend(scs)
+
+    def push_mouse(self, x: int, y: int, buttons: int) -> None:
+        if not self.uc:
+            return
+        x = max(0, min(319, int(x)))
+        y = max(0, min(199, int(y)))
+        self.mouse_seq = (self.mouse_seq + 1) & 0xFF
+        blob = struct.pack("<HHBB", x, y, buttons & 0xFF, self.mouse_seq)
+        with self.lock:
+            self.uc.mem_write(VMOUSE, blob)
+
     def frame(self) -> dict:
         if not self.uc:
-            return {"ready": False, "status": self.status, "cells": "", "attr": ""}
+            return {"ready": False, "mode": 3, "status": self.status, "cells": "", "attr": ""}
+        mode = struct.unpack("<I", bytes(self.uc.mem_read(VMODE, 4)))[0]
+        if mode == 0x13:
+            pix = bytes(self.uc.mem_read(GFX, 320 * 200))
+            pal = bytes(self.uc.mem_read(VPAL, 256 * 3))
+            return {
+                "ready": True,
+                "mode": 13,
+                "status": "gui",
+                "eip": self.eip,
+                "ins": self.ins,
+                "w": 320,
+                "h": 200,
+                "pixels": base64.b64encode(pix).decode("ascii"),
+                "pal": base64.b64encode(pal).decode("ascii"),
+            }
         raw = bytes(self.uc.mem_read(VGA, 80 * 25 * 2))
         cp437 = {
             179: "│", 186: "║", 191: "┐", 192: "└", 196: "─",
@@ -274,6 +315,7 @@ class Machine:
             attrs.append(raw[i + 1])
         return {
             "ready": True,
+            "mode": 3,
             "status": self.status,
             "eip": self.eip,
             "ins": self.ins,
@@ -327,6 +369,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/reset":
             MACHINE.reset()
+            self._json({"ok": True})
+            return
+        if path == "/api/mouse":
+            MACHINE.push_mouse(payload.get("x", 0), payload.get("y", 0), int(payload.get("buttons", 0)))
+            self._json({"ok": True})
+            return
+        if path == "/api/type":
+            MACHINE.type_text(str(payload.get("text", "")))
             self._json({"ok": True})
             return
         self._json({"error": "not found"}, 404)

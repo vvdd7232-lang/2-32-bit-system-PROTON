@@ -8,6 +8,7 @@
 #include "cpu.h"
 #include "fs.h"
 #include "snake.h"
+#include "gui.h"
 #include "ports.h"
 #include "proton.h"
 
@@ -63,6 +64,7 @@ static void cmd_help(void) {
     kprintf("  dmesg             kernel boot log\n");
     kprintf("  ps                kernel threads\n");
     kprintf("  color N           set fg color 0-15\n");
+    kprintf("  gui               VGA graphics desktop (mode 13h)\n");
     kprintf("  snake             game\n");
     kprintf("  fortune           a short quote\n");
     kprintf("  cowsay TEXT       important cow\n");
@@ -77,7 +79,7 @@ static void cmd_about(void) {
             PROTON_NAME, PROTON_VERSION, PROTON_CODENAME);
     kprintf("architecture : %s (%d-bit protected mode)\n", PROTON_ARCH, PROTON_BITS);
     kprintf("bootloader   : %s\n", PROTON_BOOTLOADER);
-    kprintf("console      : VGA 80x25 text @ 0xB8000\n");
+    kprintf("console      : VGA 80x25 text, Mode 13h GUI (gui)\n");
     kprintf("interrupts   : IDT + PIC 8259 + PIT 100Hz + PS/2 kbd\n");
     kprintf("memory       : Multiboot mmap, first-fit heap\n");
     kprintf("year         : %s\n", PROTON_YEAR);
@@ -330,6 +332,8 @@ static void run_line(char *line) {
         user_color = vga_color(c, COLOR_BLACK);
         vga_set_color(user_color);
         kprintf("color set to %d\n", c);
+    } else if (strcmp(cmd, "gui") == 0 || strcmp(cmd, "startx") == 0) {
+        gui_run();
     } else if (strcmp(cmd, "snake") == 0) {
         snake_run();
     } else if (strcmp(cmd, "fortune") == 0) {
@@ -387,7 +391,7 @@ void shell_init(void) {
     user_color = vga_color(COLOR_LIGHT_GRAY, COLOR_BLACK);
     hist_n = 0;
     vga_set_color(user_color);
-    kprintf("Type 'help' for commands, 'snake' to play, 'about' for info.\n\n");
+    kprintf("Type 'help', 'gui' for desktop, 'snake' to play.\n\n");
 }
 
 void shell_run(void) {

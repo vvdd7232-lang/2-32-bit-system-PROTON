@@ -14,14 +14,14 @@
     <h1>PROTON<span>LIVE VGA  ·  реальный proton.bin</span></h1>
     <div class="meta">
       Не JS-имитация и не QEMU (его нет в песочнице)<br />
-      x86 Unicorn гоняет GRUB + ядро, кадр = память 0xB8000
+      x86 Unicorn: текст 0xB8000 или GUI Mode 13h 0xA0000
     </div>
   </header>
 
   <div class="monitor">
     <div class="titlebar">
       <div class="dots"><i></i><i></i><i></i></div>
-      <div>live VGA dump  ·  i386  ·  0xB8000</div>
+      <div>live VGA  ·  i386  ·  text / mode 13h</div>
       <div>GRUB → kmain</div>
     </div>
     <div class="screen-wrap">
@@ -45,12 +45,13 @@
         <code>qemu-system-i386 -cdrom build/proton.iso -m 32</code>.
       </p>
       <p>
-        Клавиши идут в порт 0x60 как PS/2 scancode.
-        В GRUB: стрелки, Enter, <code>c</code>. В шелле: <code>help</code>, <code>about</code>, <code>snake</code>.
+        Клавиши — порт 0x60. В шелле команда <code>gui</code> включает рабочий стол
+        320×200. Мышь по холсту, Enter открывает иконку, Esc — выход.
       </p>
       <div class="btns">
         <button id="btn-reset">Reset / GRUB</button>
         <button id="btn-boot">Enter (boot)</button>
+        <button id="btn-gui">gui</button>
         <button id="btn-focus">Фокус клавиатуры</button>
       </div>
     </div>

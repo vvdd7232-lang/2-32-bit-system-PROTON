@@ -33,6 +33,9 @@ KERNEL_OBJS := \
 	build/cpu.o \
 	build/fs.o \
 	build/snake.o \
+	build/gfx.o \
+	build/mouse.o \
+	build/gui.o \
 	build/shell.o
 
 .PHONY: all kernel iso iso-grub verify clean run web help
