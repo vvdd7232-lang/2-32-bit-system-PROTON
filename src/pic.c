@@ -35,8 +35,8 @@ void pic_remap(void) {
     outb(PIC1_DATA, a1);
     outb(PIC2_DATA, a2);
 
-    /* Unmask PIT (0) and keyboard (1), mask the rest. */
-    outb(PIC1_DATA, 0xFC);
+    /* PIT, keyboard, cascade (for IRQ8-15). Mouse IRQ12 unmasked in mouse_init. */
+    outb(PIC1_DATA, 0xF8);
     outb(PIC2_DATA, 0xFF);
 }
 

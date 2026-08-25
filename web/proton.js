@@ -75,8 +75,13 @@
       const r = await fetch("/api/vga", { cache: "no-store" });
       const j = await r.json();
       if (!j.ready) return;
-      if (j.mode === 13) drawGfx(j);
-      else drawText(j.cells, j.attr);
+      if (j.mode === 13) {
+        drawGfx(j);
+        canvas.style.cursor = "none";
+      } else {
+        drawText(j.cells, j.attr);
+        canvas.style.cursor = "text";
+      }
       const eip = j.eip != null ? "0x" + Number(j.eip).toString(16) : "";
       hint.textContent = (j.status || "") + "  " + eip;
     } catch (e) {
@@ -102,10 +107,14 @@
     return { x, y };
   }
 
+  let lastMouse = { x: -1, y: -1, buttons: -1 };
+
   async function sendMouse(e, extraBtn) {
     if (canvas.width !== 320) return;
     const p = canvasPos(e);
-    const buttons = extraBtn != null ? extraBtn : (e.buttons & 1);
+    const buttons = extraBtn != null ? extraBtn : (e.buttons & 7);
+    if (p.x === lastMouse.x && p.y === lastMouse.y && buttons === lastMouse.buttons) return;
+    lastMouse = { x: p.x, y: p.y, buttons };
     await fetch("/api/mouse", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -141,12 +150,15 @@
   }
   document.getElementById("btn-focus").onclick = () => canvas.focus();
   canvas.addEventListener("keydown", sendKey);
-  canvas.addEventListener("mousedown", (e) => {
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
     canvas.focus();
-    sendMouse(e, 1);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    sendMouse(e, e.buttons & 7);
   });
-  canvas.addEventListener("mouseup", (e) => sendMouse(e, 0));
-  canvas.addEventListener("mousemove", (e) => sendMouse(e));
+  canvas.addEventListener("pointerup", (e) => sendMouse(e, e.buttons & 7));
+  canvas.addEventListener("pointermove", (e) => sendMouse(e));
   window.addEventListener("keydown", (e) => {
     if (document.activeElement !== canvas) {
       canvas.focus();

@@ -45,8 +45,9 @@
         <code>qemu-system-i386 -cdrom build/proton.iso -m 32</code>.
       </p>
       <p>
-        Клавиши — порт 0x60. В шелле команда <code>gui</code> включает рабочий стол
-        320×200. Мышь по холсту, Enter открывает иконку, Esc — выход.
+        Клавиши — порт 0x60. Мышь — контроллер 8042 и пакеты PS/2 (IRQ12),
+        плюс планшет <code>0x7F00</code>. В шелле <code>gui</code> открывает стол
+        320×200: клик по иконке, перетаскивание окна за заголовок, Esc — выход.
       </p>
       <div class="btns">
         <button id="btn-reset">Reset / GRUB</button>

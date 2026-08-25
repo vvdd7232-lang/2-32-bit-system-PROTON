@@ -80,7 +80,7 @@ static void cmd_about(void) {
     kprintf("architecture : %s (%d-bit protected mode)\n", PROTON_ARCH, PROTON_BITS);
     kprintf("bootloader   : %s\n", PROTON_BOOTLOADER);
     kprintf("console      : VGA 80x25 text, Mode 13h GUI (gui)\n");
-    kprintf("interrupts   : IDT + PIC 8259 + PIT 100Hz + PS/2 kbd\n");
+    kprintf("interrupts   : IDT + PIC 8259 + PIT 100Hz + PS/2 kbd/mouse\n");
     kprintf("memory       : Multiboot mmap, first-fit heap\n");
     kprintf("year         : %s\n", PROTON_YEAR);
 }
@@ -326,6 +326,7 @@ static void run_line(char *line) {
         kprintf("    1  run     kmain/shell\n");
         kprintf("    2  irq     pit-100hz\n");
         kprintf("    3  irq     ps2-keyboard\n");
+        kprintf("    4  irq     ps2-mouse\n");
     } else if (strcmp(cmd, "color") == 0) {
         int c = atoi(args);
         if (c < 0 || c > 15) c = COLOR_LIGHT_CYAN;

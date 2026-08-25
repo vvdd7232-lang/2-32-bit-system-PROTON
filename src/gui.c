@@ -35,35 +35,48 @@ static int win;
 static int wx, wy, ww, wh;
 static int cx, cy;
 static int focus;
-static uint8_t under[64];
+#define CUR_W 11
+#define CUR_H 16
+static uint8_t under[CUR_W * CUR_H];
 static int cur_saved;
 static int cur_sx, cur_sy;
+static int dragging;
+static int drag_ox, drag_oy;
+static int hover;
 
 static void draw_cursor_erase(void) {
     if (!cur_saved) {
         return;
     }
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            gfx_put(cur_sx + col, cur_sy + row, under[row * 8 + col]);
+    for (int row = 0; row < CUR_H; row++) {
+        for (int col = 0; col < CUR_W; col++) {
+            gfx_put(cur_sx + col, cur_sy + row, under[row * CUR_W + col]);
         }
     }
     cur_saved = 0;
 }
 
 static void draw_cursor(void) {
-    static const uint8_t shape[8] = {
-        0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xE0, 0x90, 0x08
+    /* fill bits (white) and outline (black) */
+    static const uint16_t fill[CUR_H] = {
+        0x000, 0x400, 0x600, 0x700, 0x780, 0x7C0, 0x7E0, 0x7F0,
+        0x7C0, 0x6C0, 0x460, 0x060, 0x030, 0x030, 0x000, 0x000
+    };
+    static const uint16_t edge[CUR_H] = {
+        0x400, 0x600, 0x700, 0x780, 0x7C0, 0x7E0, 0x7F0, 0x7F8,
+        0x7E0, 0x6E0, 0x670, 0x430, 0x058, 0x018, 0x018, 0x000
     };
     draw_cursor_erase();
     cur_sx = cx;
     cur_sy = cy;
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            under[row * 8 + col] = gfx_get(cur_sx + col, cur_sy + row);
-            if (shape[row] & (uint8_t)(0x80 >> col)) {
-                gfx_put(cur_sx + col, cur_sy + row,
-                        (row == 0 && col == 0) ? C_BLACK : C_WHITE);
+    for (int row = 0; row < CUR_H; row++) {
+        for (int col = 0; col < CUR_W; col++) {
+            uint16_t bit = (uint16_t)(0x400 >> col);
+            under[row * CUR_W + col] = gfx_get(cur_sx + col, cur_sy + row);
+            if (fill[row] & bit) {
+                gfx_put(cur_sx + col, cur_sy + row, C_WHITE);
+            } else if (edge[row] & bit) {
+                gfx_put(cur_sx + col, cur_sy + row, C_BLACK);
             }
         }
     }
@@ -85,11 +98,11 @@ static void draw_desktop(void) {
     rtc_format(clock, sizeof(clock));
     gfx_text(GFX_W - gfx_text_width(clock) - 4, 2, clock, C_SILVER, 0xFF);
 
-    gfx_text(8, GFX_H - 11, "arrows move  enter open  esc quit", C_GRAY, 0xFF);
+    gfx_text(8, GFX_H - 11, "mouse click/drag  esc quit", C_GRAY, 0xFF);
 
     for (int i = 0; i < ICON_N; i++) {
         icon_t *ic = &icons[i];
-        uint8_t fill = (i == focus) ? C_PANEL2 : C_ICON;
+        uint8_t fill = (i == focus) ? C_PANEL2 : ((i == hover) ? C_PANEL : C_ICON);
         gfx_fill(ic->x, ic->y, ic->w, ic->h, C_SHADOW);
         gfx_fill(ic->x - 2, ic->y - 2, ic->w, ic->h, fill);
         gfx_rect(ic->x - 2, ic->y - 2, ic->w, ic->h, C_ACCENT2);
@@ -110,7 +123,6 @@ static void draw_window_frame(const char *title) {
 }
 
 static void draw_about(void) {
-    wx = 78; wy = 28; ww = 220; wh = 130;
     draw_window_frame("About PROTON");
     gfx_text(wx + 8, wy + 20, "PROTON 32-bit System", C_WHITE, 0xFF);
     gfx_text(wx + 8, wy + 32, "v" PROTON_VERSION "  \"" PROTON_CODENAME "\"", C_CYAN, 0xFF);
@@ -122,7 +134,6 @@ static void draw_about(void) {
 }
 
 static void draw_files(void) {
-    wx = 70; wy = 22; ww = 230; wh = 150;
     draw_window_frame("Ramfs");
     int y = wy + 18;
     gfx_text(wx + 8, y, "name             size", C_ACCENT2, 0xFF);
@@ -160,7 +171,6 @@ static void draw_files(void) {
 }
 
 static void draw_sys(void) {
-    wx = 74; wy = 24; ww = 226; wh = 144;
     draw_window_frame("System");
     char vendor[13];
     char line[28];
@@ -219,6 +229,54 @@ static bool hit_close(int x, int y) {
     return x >= wx + ww - 12 && x < wx + ww - 2 && y >= wy + 2 && y < wy + 11;
 }
 
+static bool hit_title(int x, int y) {
+    if (win == WIN_NONE) {
+        return false;
+    }
+    return x >= wx && x < wx + ww - 12 && y >= wy && y < wy + 12;
+}
+
+static void clamp_win(void) {
+    if (ww < 40) {
+        ww = 40;
+    }
+    if (wh < 20) {
+        wh = 20;
+    }
+    if (wx < 0) {
+        wx = 0;
+    }
+    if (wy < 12) {
+        wy = 12;
+    }
+    if (wx + ww > GFX_W) {
+        wx = GFX_W - ww;
+    }
+    if (wy + wh > GFX_H - 12) {
+        wy = GFX_H - 12 - wh;
+    }
+}
+
+static void place_win(int id) {
+    if (id == WIN_ABOUT) {
+        wx = 78;
+        wy = 28;
+        ww = 220;
+        wh = 130;
+    } else if (id == WIN_FILES) {
+        wx = 70;
+        wy = 22;
+        ww = 230;
+        wh = 150;
+    } else if (id == WIN_SYS) {
+        wx = 74;
+        wy = 24;
+        ww = 226;
+        wh = 144;
+    }
+    clamp_win();
+}
+
 static void open_icon(int i) {
     if (i < 0 || i >= ICON_N) {
         return;
@@ -228,6 +286,7 @@ static void open_icon(int i) {
         return;
     }
     win = icons[i].id;
+    place_win(win);
 }
 
 void gui_run(void) {
@@ -238,6 +297,8 @@ void gui_run(void) {
     cy = 100;
     win = WIN_NONE;
     focus = 0;
+    hover = -1;
+    dragging = 0;
     cur_saved = 0;
 
     gfx_set_mode13();
@@ -249,15 +310,19 @@ void gui_run(void) {
     while (running) {
         mouse_state_t m;
         mouse_poll(&m);
-        if (m.moved) {
-            cx = m.x;
-            cy = m.y;
-            draw_cursor();
-        }
-        if (m.clicked) {
+        cx = m.x;
+        cy = m.y;
+
+        int dirty = 0;
+        if (m.pressed) {
             if (hit_close(cx, cy)) {
                 win = WIN_NONE;
-                redraw();
+                dragging = 0;
+                dirty = 1;
+            } else if (hit_title(cx, cy)) {
+                dragging = 1;
+                drag_ox = cx - wx;
+                drag_oy = cy - wy;
             } else {
                 int hi = hit_icon(cx, cy);
                 if (hi >= 0) {
@@ -267,9 +332,30 @@ void gui_run(void) {
                         running = false;
                         break;
                     }
-                    redraw();
+                    dirty = 1;
                 }
             }
+        }
+        if (m.released) {
+            dragging = 0;
+        }
+        if (dragging && win != WIN_NONE && (m.moved || m.held)) {
+            wx = cx - drag_ox;
+            wy = cy - drag_oy;
+            clamp_win();
+            dirty = 1;
+        }
+        {
+            int hi = dragging ? -1 : hit_icon(cx, cy);
+            if (hi != hover) {
+                hover = hi;
+                dirty = 1;
+            }
+        }
+        if (dirty) {
+            redraw();
+        } else if (m.moved) {
+            draw_cursor();
         }
 
         int k = keyboard_poll();
@@ -285,18 +371,22 @@ void gui_run(void) {
             } else if (k == KEY_LEFT) {
                 cx -= step;
                 if (cx < 0) cx = 0;
+                mouse_set(cx, cy);
                 draw_cursor();
             } else if (k == KEY_RIGHT) {
                 cx += step;
                 if (cx > GFX_W - 1) cx = GFX_W - 1;
+                mouse_set(cx, cy);
                 draw_cursor();
             } else if (k == KEY_UP) {
                 cy -= step;
                 if (cy < 0) cy = 0;
+                mouse_set(cx, cy);
                 draw_cursor();
             } else if (k == KEY_DOWN) {
                 cy += step;
                 if (cy > GFX_H - 1) cy = GFX_H - 1;
+                mouse_set(cx, cy);
                 draw_cursor();
             } else if (k == '\t') {
                 focus = (focus + 1) % ICON_N;

@@ -5,6 +5,7 @@
 #include "idt.h"
 #include "pit.h"
 #include "keyboard.h"
+#include "mouse.h"
 #include "memory.h"
 #include "shell.h"
 #include "fs.h"
@@ -81,9 +82,15 @@ void kmain(uint32_t magic, multiboot_info_t *mbi) {
     kprintf("[boot] loading IDT + remapping PIC...\n");
     idt_init();
 
-    kprintf("[boot] PIT 100 Hz, keyboard IRQ1...\n");
+    kprintf("[boot] PIT 100 Hz, keyboard IRQ1, PS/2 mouse...\n");
     pit_init(100);
     keyboard_init();
+    mouse_init();
+    if (mouse_present()) {
+        kprintf("[boot] PS/2 mouse online (IRQ12, 8042 AUX)\n");
+    } else {
+        kprintf("[boot] PS/2 mouse missing (host tablet 0x7F00 ok)\n");
+    }
 
     kprintf("[boot] heap allocator...\n");
     memory_init(mbi);

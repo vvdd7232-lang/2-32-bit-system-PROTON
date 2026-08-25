@@ -93,6 +93,10 @@ static void handle_scancode(uint8_t sc) {
 
 static void keyboard_callback(registers_t *regs) {
     (void)regs;
+    uint8_t st = inb(0x64);
+    if ((st & 0x21) != 0x01) {
+        return; /* empty or AUX (mouse) */
+    }
     handle_scancode(inb(0x60));
 }
 
@@ -108,8 +112,9 @@ int keyboard_poll(void) {
         tail = (tail + 1) % KBD_BUF;
         return (int)c;
     }
-    /* Hardware poll: works when the PIC never delivers IRQ1. */
-    if (inb(0x64) & 1) {
+    /* Hardware poll: keyboard only, never consume mouse (AUX) bytes. */
+    uint8_t st = inb(0x64);
+    if ((st & 0x21) == 0x01) {
         handle_scancode(inb(0x60));
         if (head != tail) {
             uint8_t c = buf[tail];

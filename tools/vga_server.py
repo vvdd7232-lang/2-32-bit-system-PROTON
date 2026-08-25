@@ -112,7 +112,6 @@ class Machine:
         self.uc: Uc | None = None
         self.running = False
         self.thread: threading.Thread | None = None
-        self.keys: list[int] = []
         self.cmos_addr = 0
         self.seconds = 0
         self.start_mono = time.time()
@@ -120,6 +119,79 @@ class Machine:
         self.eip = 0
         self.ins = 0
         self.mouse_seq = 0
+        self._reset_ps2()
+
+    def _reset_ps2(self) -> None:
+        """IBM 8042 + PS/2 auxiliary (mouse) device."""
+        self.obuf: list[tuple[int, bool]] = []
+        self.cmd_byte = 0x65  # IRQ1, system flag, aux clock off, translation
+        self.expect: str | None = None
+        self.aux_on = False
+        self.mouse_stream = False
+        self.mx = 160
+        self.my = 100
+        self.mbtn = 0
+
+    def _put(self, val: int, aux: bool = False) -> None:
+        if len(self.obuf) >= 128:
+            if aux:
+                return
+            self.obuf = [item for item in self.obuf if not item[1]]
+        self.obuf.append((val & 0xFF, bool(aux)))
+
+    def _status64(self) -> int:
+        st = 0
+        if self.obuf:
+            st |= 0x01
+            if self.obuf[0][1]:
+                st |= 0x20
+        return st
+
+    def _handle_aux_cmd(self, value: int) -> None:
+        value &= 0xFF
+        if value == 0xFF:
+            self.mouse_stream = False
+            self.mx, self.my, self.mbtn = 160, 100, 0
+            self._put(0xFA, True)
+            self._put(0xAA, True)
+            self._put(0x00, True)
+        elif value == 0xF4:
+            self.mouse_stream = True
+            self.mx, self.my = 160, 100
+            self._put(0xFA, True)
+        elif value == 0xF5:
+            self.mouse_stream = False
+            self._put(0xFA, True)
+        elif value == 0xF6:
+            self.mouse_stream = False
+            self.mx, self.my, self.mbtn = 160, 100, 0
+            self._put(0xFA, True)
+        else:
+            self._put(0xFA, True)
+
+    def _queue_ps2(self, x: int, y: int, buttons: int) -> None:
+        if not self.aux_on or not self.mouse_stream:
+            return
+        dx = x - self.mx
+        dy = self.my - y  # PS/2 Y is up-positive
+        self.mx = x
+        self.my = y
+        self.mbtn = buttons
+        while True:
+            sx = max(-255, min(255, dx))
+            sy = max(-255, min(255, dy))
+            b0 = 0x08 | (buttons & 7)
+            if sx < 0:
+                b0 |= 0x10
+            if sy < 0:
+                b0 |= 0x20
+            self._put(b0, True)
+            self._put(sx & 0xFF, True)
+            self._put(sy & 0xFF, True)
+            dx -= sx
+            dy -= sy
+            if dx == 0 and dy == 0:
+                break
 
     def load_image(self) -> bytes:
         grub = open(os.path.join(BUILD, "grub.bin"), "rb").read()
@@ -133,10 +205,10 @@ class Machine:
 
     def hook_in(self, uc: Uc, port: int, size: int, data) -> int:
         if port == 0x64:
-            return 1 if self.keys else 0
+            return self._status64()
         if port == 0x60:
-            if self.keys:
-                return self.keys.pop(0)
+            if self.obuf:
+                return self.obuf.pop(0)[0]
             return 0
         if port == 0x71:
             if self.cmos_addr == 0x00:
@@ -155,6 +227,40 @@ class Machine:
     def hook_out(self, uc: Uc, port: int, size: int, value: int, data) -> None:
         if port == 0x70:
             self.cmos_addr = value & 0x7F
+            return
+        if port == 0x64:
+            cmd = value & 0xFF
+            if cmd == 0x20:
+                self._put(self.cmd_byte, False)
+            elif cmd == 0x60:
+                self.expect = "ccb"
+            elif cmd == 0xD4:
+                self.expect = "aux"
+            elif cmd == 0xA8:
+                self.aux_on = True
+                self.cmd_byte &= ~0x20
+            elif cmd == 0xA7:
+                self.aux_on = False
+                self.cmd_byte |= 0x20
+            elif cmd == 0xA9:
+                self._put(0x00, False)
+            elif cmd == 0xAA:
+                self._put(0x55, False)
+            elif cmd == 0xAB:
+                self._put(0x00, False)
+            elif cmd == 0xAE:
+                self.cmd_byte &= ~0x10
+            elif cmd == 0xAD:
+                self.cmd_byte |= 0x10
+            return
+        if port == 0x60:
+            if self.expect == "ccb":
+                self.cmd_byte = value & 0xFF
+                self.expect = None
+                self.aux_on = (self.cmd_byte & 0x20) == 0
+            elif self.expect == "aux":
+                self.expect = None
+                self._handle_aux_cmd(value)
 
     def hook_unmapped(self, uc, access, addr, size, value, data) -> bool:
         return False
@@ -210,7 +316,7 @@ class Machine:
         self.eip = 0x7C99
         self.status = "grub"
         self.start_mono = time.time()
-        self.keys.clear()
+        self._reset_ps2()
         self.ins = 0
 
     def step(self, count: int = 25000) -> None:
@@ -255,8 +361,9 @@ class Machine:
             return
         with self.lock:
             if shift and code not in ("ShiftLeft", "ShiftRight"):
-                self.keys.append(0x2A)
-            self.keys.extend(scs)
+                self._put(0x2A, False)
+            for sc in scs:
+                self._put(sc, False)
 
     def type_text(self, text: str) -> None:
         for ch in text:
@@ -266,17 +373,21 @@ class Machine:
                 scs = FALLBACK_CHAR.get(ch.lower())
             if scs:
                 with self.lock:
-                    self.keys.extend(scs)
+                    for sc in scs:
+                        self._put(sc, False)
 
     def push_mouse(self, x: int, y: int, buttons: int) -> None:
         if not self.uc:
             return
         x = max(0, min(319, int(x)))
         y = max(0, min(199, int(y)))
+        buttons = int(buttons) & 7
         self.mouse_seq = (self.mouse_seq + 1) & 0xFF
-        blob = struct.pack("<HHBB", x, y, buttons & 0xFF, self.mouse_seq)
+        blob = struct.pack("<HHBB", x, y, buttons, self.mouse_seq)
         with self.lock:
             self.uc.mem_write(VMOUSE, blob)
+            if x != self.mx or y != self.my or buttons != self.mbtn:
+                self._queue_ps2(x, y, buttons)
 
     def frame(self) -> dict:
         if not self.uc:
