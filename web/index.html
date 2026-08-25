@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>PROTON 32-bit System — GNU GRUB</title>
+  <title>PROTON VGA — live 0xB8000</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet" />
@@ -11,18 +11,18 @@
 </head>
 <body>
   <header>
-    <h1>PROTON<span>32-BIT SYSTEM  ·  GNU GRUB 2.12</span></h1>
+    <h1>PROTON<span>LIVE VGA  ·  реальный proton.bin</span></h1>
     <div class="meta">
-      Multiboot i386 · VGA 80×25<br />
-      Ядро + загрузчик в репозитории, здесь — живой сеанс
+      Не JS-имитация и не QEMU (его нет в песочнице)<br />
+      x86 Unicorn гоняет GRUB + ядро, кадр = память 0xB8000
     </div>
   </header>
 
   <div class="monitor">
     <div class="titlebar">
       <div class="dots"><i></i><i></i><i></i></div>
-      <div>qemu-system-i386 -cdrom proton.iso -m 32</div>
-      <div>SeaBIOS / GRUB</div>
+      <div>live VGA dump  ·  i386  ·  0xB8000</div>
+      <div>GRUB → kmain</div>
     </div>
     <div class="screen-wrap">
       <canvas id="vga" width="720" height="400" tabindex="0"></canvas>
@@ -31,38 +31,35 @@
     </div>
     <div class="under">
       <div><span class="led"></span>POWER  ·  кликните экран и печатайте</div>
-      <div id="hint">GRUB menu</div>
+      <div id="hint">boot</div>
     </div>
   </div>
 
   <div class="panel">
     <div class="card">
-      <h2>Как это устроено</h2>
+      <h2>Это настоящий вывод ОС</h2>
       <p>
-        Настоящая 32-битная ОС: ядро ELF32 i386 с заголовком Multiboot 1,
-        свой загрузчик <strong>GNU GRUB 2.12-PROTON</strong> (меню + командная строка)
-        и загрузочный ISO El Torito. Соберите <code>make</code> и запустите
-        <code>qemu-system-i386 -cdrom build/proton.iso</code>.
-        Готовый образ: <a href="proton.iso" download>proton.iso</a>.
+        Исполняется <code>build/grub.bin</code> и <code>build/proton.bin</code>
+        (Multiboot, те же байты, что на ISO). Экран — дамп текстового VGA.
+        На своей машине то же самое даст
+        <code>qemu-system-i386 -cdrom build/proton.iso -m 32</code>.
       </p>
       <p>
-        Этот экран — тот же сценарий: меню GRUB, затем ядро и шелл.
-        Команды: <code>help</code>, <code>about</code>, <code>cpu</code>,
-        <code>mem</code>, <code>ls</code>, <code>snake</code>, <code>grub</code>.
+        Клавиши идут в порт 0x60 как PS/2 scancode.
+        В GRUB: стрелки, Enter, <code>c</code>. В шелле: <code>help</code>, <code>about</code>, <code>snake</code>.
       </p>
       <div class="btns">
         <button id="btn-reset">Reset / GRUB</button>
-        <button id="btn-boot">Boot PROTON</button>
+        <button id="btn-boot">Enter (boot)</button>
         <button id="btn-focus">Фокус клавиатуры</button>
       </div>
     </div>
     <div class="card">
-      <h2>Клавиши GRUB</h2>
+      <h2>QEMU у себя</h2>
       <ul>
-        <li><kbd>↑</kbd> <kbd>↓</kbd> выбор пункта</li>
-        <li><kbd>Enter</kbd> загрузка</li>
-        <li><kbd>c</kbd> командная строка GRUB</li>
-        <li>в шелле: <code>help</code>, <code>snake</code></li>
+        <li><code>make && make run</code></li>
+        <li>ISO: <a href="proton.iso" download>proton.iso</a></li>
+        <li>или <code>qemu-system-i386 -kernel build/proton.elf</code></li>
       </ul>
     </div>
   </div>

@@ -34,10 +34,7 @@ static void push(uint8_t c) {
     }
 }
 
-static void keyboard_callback(registers_t *regs) {
-    (void)regs;
-    uint8_t sc = inb(0x60);
-
+static void handle_scancode(uint8_t sc) {
     if (sc == 0xE0) {
         ext = true;
         return;
@@ -94,6 +91,11 @@ static void keyboard_callback(registers_t *regs) {
     push((uint8_t)c);
 }
 
+static void keyboard_callback(registers_t *regs) {
+    (void)regs;
+    handle_scancode(inb(0x60));
+}
+
 void keyboard_init(void) {
     head = tail = 0;
     shift = caps = ext = false;
@@ -101,12 +103,21 @@ void keyboard_init(void) {
 }
 
 int keyboard_poll(void) {
-    if (head == tail) {
-        return -1;
+    if (head != tail) {
+        uint8_t c = buf[tail];
+        tail = (tail + 1) % KBD_BUF;
+        return (int)c;
     }
-    uint8_t c = buf[tail];
-    tail = (tail + 1) % KBD_BUF;
-    return (int)c;
+    /* Hardware poll: works when the PIC never delivers IRQ1. */
+    if (inb(0x64) & 1) {
+        handle_scancode(inb(0x60));
+        if (head != tail) {
+            uint8_t c = buf[tail];
+            tail = (tail + 1) % KBD_BUF;
+            return (int)c;
+        }
+    }
+    return -1;
 }
 
 int keyboard_getchar(void) {

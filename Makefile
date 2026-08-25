@@ -107,7 +107,11 @@ run-kernel: build/proton.elf
 
 web:
 	-cp -f build/proton.iso web/proton.iso
-	$(PYTHON) -m http.server 8080 --bind 0.0.0.0 --directory web
+	@if [ -x /tmp/venv/bin/python ]; then \
+		/tmp/venv/bin/python tools/vga_server.py; \
+	else \
+		$(PYTHON) tools/vga_server.py; \
+	fi
 
 clean:
 	rm -rf build
