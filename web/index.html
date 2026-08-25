@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PROTON 32-bit System — GNU GRUB</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>PROTON<span>32-BIT SYSTEM  ·  GNU GRUB 2.12</span></h1>
+    <div class="meta">
+      Multiboot i386 · VGA 80×25<br />
+      Ядро + загрузчик в репозитории, здесь — живой сеанс
+    </div>
+  </header>
+
+  <div class="monitor">
+    <div class="titlebar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div>qemu-system-i386 -cdrom proton.iso -m 32</div>
+      <div>SeaBIOS / GRUB</div>
+    </div>
+    <div class="screen-wrap">
+      <canvas id="vga" width="720" height="400" tabindex="0"></canvas>
+      <div class="scanlines"></div>
+      <div class="glow"></div>
+    </div>
+    <div class="under">
+      <div><span class="led"></span>POWER  ·  кликните экран и печатайте</div>
+      <div id="hint">GRUB menu</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>Как это устроено</h2>
+      <p>
+        Настоящая 32-битная ОС: ядро ELF32 i386 с заголовком Multiboot 1,
+        свой загрузчик <strong>GNU GRUB 2.12-PROTON</strong> (меню + командная строка)
+        и загрузочный ISO El Torito. Соберите <code>make</code> и запустите
+        <code>qemu-system-i386 -cdrom build/proton.iso</code>.
+        Готовый образ: <a href="proton.iso" download>proton.iso</a>.
+      </p>
+      <p>
+        Этот экран — тот же сценарий: меню GRUB, затем ядро и шелл.
+        Команды: <code>help</code>, <code>about</code>, <code>cpu</code>,
+        <code>mem</code>, <code>ls</code>, <code>snake</code>, <code>grub</code>.
+      </p>
+      <div class="btns">
+        <button id="btn-reset">Reset / GRUB</button>
+        <button id="btn-boot">Boot PROTON</button>
+        <button id="btn-focus">Фокус клавиатуры</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Клавиши GRUB</h2>
+      <ul>
+        <li><kbd>↑</kbd> <kbd>↓</kbd> выбор пункта</li>
+        <li><kbd>Enter</kbd> загрузка</li>
+        <li><kbd>c</kbd> командная строка GRUB</li>
+        <li>в шелле: <code>help</code>, <code>snake</code></li>
+      </ul>
+    </div>
+  </div>
+
+  <script src="proton.js"></script>
+</body>
+</html>
